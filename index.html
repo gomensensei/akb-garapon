@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="core.css" />
   <link rel="stylesheet" href="style.css?v=20260821-performance-options" />
   <link rel="stylesheet" href="tool48-install.css?v=20260706-security" />
+  <link rel="stylesheet" href="stage.css?v=20261219" />
 </head>
 <body class="native-feel">
   <div class="bg-orb orb-a" aria-hidden="true"></div>
@@ -23,7 +24,6 @@
   <header class="topbar">
     <a class="tool48-home-link" href="/" aria-label="Tool48">Tool48</a>
     <a class="brand" href="#input" aria-label="Garapon Challenge Recorder">
-      <span class="brand-mark">G</span>
       <span>
         <strong data-i18n="appTitle">ガラポンチャレンジ記録</strong>
         <em data-i18n="appSubtitle">劇場ガラポンを、あとから見返せる記録に。</em>
@@ -79,10 +79,11 @@
 
   <main class="app-shell">
     <section class="hero apple-glass-3d">
+      <img class="stage-icon" src="stage-icon.svg" alt="" width="112" height="112" />
       <div class="hero-copy">
         <p class="eyebrow" data-i18n="eyebrow">AKB48 Theater Fan Tool</p>
-        <h1 data-i18n="heroTitle">ガラポンの記録を、あとから見返せる形に。</h1>
-        <p data-i18n="heroLead">姓名・公演・回数・当選内容を保存し、資料カードとして画像化できます。すべて任意入力、保存はまず端末内だけです。</p>
+        <h1 data-i18n="heroTitle">ガラポン記録カード</h1>
+        <p data-i18n="heroLead">公演や抽選回数、当選内容を入力し、端末に保存したり画像にしたりできます。各項目の入力と匿名統計への参加は任意です。</p>
       </div>
 
     </section>
@@ -347,7 +348,7 @@
   <script src="tool48-security.js?v=20260706-security"></script>
   <script src="assets/js/auth.js"></script>
   <script src="core.js"></script>
-  <script src="app.js?v=20260821-performance-options" defer></script>
+  <script src="app.js?v=20261219" defer></script>
   <script src="tool48-install.js?v=20260706-security" defer></script>
 </body>
 </html>
