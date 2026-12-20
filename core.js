@@ -23,30 +23,6 @@ document.addEventListener('touchstart', (e) => {
     if (e.touches.length > 0) createGlobalRipple(e.touches[0].clientX, e.touches[0].clientY);
 }, { passive: true });
 
-// ==========================================
-// 2. 空間玻璃 3D 隨動運算 (Mouse Tracking)
-// ==========================================
-function initSpatialGlass() {
-    document.querySelectorAll('.apple-glass-3d').forEach(card => {
-        card.addEventListener('mousemove', (e) => {
-            const rect = card.getBoundingClientRect();
-            const x = e.clientX - rect.left; const y = e.clientY - rect.top;
-            const centerX = rect.width / 2; const centerY = rect.height / 2;
-            const rotateX = ((y - centerY) / centerY) * -1.8; 
-            const rotateY = ((x - centerX) / centerX) * 1.8;
-            
-            card.style.setProperty('--rx', `${rotateX}deg`); card.style.setProperty('--ry', `${rotateY}deg`);
-            card.style.setProperty('--glare-x', `${x}px`); card.style.setProperty('--glare-y', `${y}px`);
-            card.style.setProperty('--glare-op', '1');
-        });
-        card.addEventListener('mouseleave', () => {
-            card.style.setProperty('--rx', '0deg'); card.style.setProperty('--ry', '0deg');
-            card.style.setProperty('--glare-op', '0');
-            card.style.transition = 'transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1)';
-        });
-        card.addEventListener('mouseenter', () => { card.style.transition = 'transform 0.1s ease-out'; });
-    });
-}
 
 // ==========================================
 // 3. UX 細節：捲動隱藏提示 Bar (Scroll Hide)
@@ -107,7 +83,6 @@ function drawInfoGraphicText(ctx, startX, startY, textArray) {
 
 // 初始化所有 Core 功能
 document.addEventListener('DOMContentLoaded', () => {
-    initSpatialGlass();
     initScrollHide();
 });
 

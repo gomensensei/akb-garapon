@@ -338,5 +338,90 @@ body[data-tool48-auth-redirect] .brand-mark { flex-shrink: 0; }
 }
 @media (max-width: 360px) {
   .brand strong { font-size: .71rem; }
-  .form-grid .field:has(#nameInput), .form-grid .field:has(#dateInput) { grid-column: 1 / -1; }
+}
+
+/* Keep the stage artwork while giving the active tool most of the screen. */
+.app-shell:has(#tab-input.active, #tab-simulator.active) .hero { padding: 12px 18px; }
+.app-shell:has(#tab-input.active, #tab-simulator.active) .stage-icon { width: 76px; left: 16px; }
+.app-shell:has(#tab-input.active, #tab-simulator.active) .hero-copy { padding-inline-start: 90px; }
+.app-shell:has(#tab-input.active, #tab-simulator.active) .hero h1 { font-size: 1.5rem; }
+.app-shell:has(#tab-input.active, #tab-simulator.active) .hero .eyebrow { display: none; }
+.app-shell:has(#tab-input.active, #tab-simulator.active) .hero p:not(.eyebrow) { margin-top: 4px; font-size: .85rem; }
+.simulator-card .section-head { align-items: center; }
+.sim-disclaimer { margin: 0; }
+.sim-result {
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.sim-balls { display: flex; gap: 4px; }
+.sim-balls .stock-dot { width: 18px; height: 18px; border: 1px solid #25264c24; }
+.sim-result.is-win { color: var(--berry); }
+.sim-auto .secondary-button { box-shadow: 0 3px 0 #c1b9e2; }
+.sim-auto button { font-size: .9rem; }
+.sim-auto small { font-size: .8rem; }
+.sim-history-head { align-items: center; }
+#tab-input .record-canvas { width: min(100%, 390px, 50dvh) !important; }
+@media (min-width: 761px) {
+  .form-grid .field.wide:not(.custom-performance-field) { grid-column: auto; }
+  .garapon-machine { width: min(100%, 365px, max(210px, 36dvh)); }
+  .garapon-stage { padding: 14px; }
+  .simulator-card .eyebrow { display: none; }
+  .simulator-card .section-head { margin-bottom: 10px; }
+  #recordForm, .preview-card { padding: 16px; }
+  #tab-input .section-head { padding-bottom: 8px; margin-bottom: 10px; }
+  #recordForm .form-grid { row-gap: 8px; }
+  #recordForm .form-actions, #recordForm .public-consent { margin-top: 10px; }
+}
+@media (min-width: 761px) and (max-width: 980px) {
+  .simulator-layout { grid-template-columns: minmax(0, 1fr) minmax(280px, .9fr); }
+}
+@media (max-width: 760px) {
+  body:has(#tab-input.active, #tab-simulator.active) .tool48-install-bar {
+    position: static;
+    margin: 12px;
+  }
+  .app-shell { margin-top: 6px; }
+  .app-shell:has(#tab-input.active, #tab-simulator.active) .hero { padding: 10px 12px; }
+  .app-shell:has(#tab-input.active, #tab-simulator.active) .stage-icon {
+    width: 46px; left: auto; right: 12px; top: 50%; transform: translateY(-50%) rotate(5deg);
+  }
+  .app-shell:has(#tab-input.active, #tab-simulator.active) .hero-copy { padding-inline-start: 0; }
+  .app-shell:has(#tab-input.active, #tab-simulator.active) .hero h1 { font-size: 1.1rem; padding-right: 50px; }
+  .app-shell:has(#tab-input.active, #tab-simulator.active) .hero p { display: none; }
+  .tab-nav { margin: 6px 0; }
+  .grid-layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  #tab-input .section-head { padding-bottom: 7px; margin-bottom: 8px; }
+  #tab-input h2, .simulator-card .section-head h2 { font-size: 1.1rem; }
+  #recordForm .form-grid { gap: 8px; }
+  #recordForm .field { gap: 4px; }
+  #recordForm .field.wide:not(.custom-performance-field) { grid-column: auto; }
+  #recordForm .field input { font-size: 16px; }
+  #recordForm .field select { text-overflow: ellipsis; }
+  #recordForm .form-actions, #recordForm .public-consent { margin-top: 10px; }
+  #tab-input .record-canvas { width: min(100%, 270px, 35dvh) !important; }
+  .simulator-card { padding: 10px; }
+  .simulator-card .section-head { align-items: start; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+  .simulator-card .eyebrow { display: none; }
+  .sim-disclaimer { font-size: .75rem; line-height: 1.35; }
+  .sim-hint { padding: 4px 6px; }
+  .sim-result { min-height: 1.6em; }
+}
+@media (max-width: 760px) and (max-height: 740px) {
+  .app-shell:has(#tab-input.active, #tab-simulator.active) .hero { display: none; }
+  .garapon-machine { width: min(100%, max(170px, 26dvh)); }
+  .sim-kpis .kpi-card { padding-block: 4px; }
+  #recordForm { padding-block: 9px; }
+  #recordForm .form-grid { row-gap: 6px; }
+  .topbar { top: 4px; margin-top: 4px; padding-block: 5px; }
+  .tab-button { padding-block: 4px; }
+  .sim-hint { padding-block: 2px; }
+  #recordForm .field:has(#nameInput) small { display: none; }
+}
+@media (max-width: 760px) and (max-height: 610px) {
+  .tab-button::before { display: none; }
+  .simulator-card .section-head { margin-bottom: 4px; }
+  .simulator-card .section-head h2 { display: none; }
 }

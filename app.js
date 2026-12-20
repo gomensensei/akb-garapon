@@ -7,7 +7,7 @@ const GARAPON_CONFIG = {
   yenPerSpin: 500,
   canvas: { width: 720, height: 960 },
   simulatorStorageKey: 'gomensensei.garapon.simulator.v1',
-  simulatorDefaults: { white: 250, red: 30, green: 20, maxHistory: 50 },
+  simulatorDefaults: { winChance: 1 / 120, maxHistory: 50 },
 };
 
 const GARAPON_CLOUD_RECORD_LIMIT = 200;
@@ -18,6 +18,7 @@ const PERFORMANCES = [
   { id: 'tewotsunaginagara', label: '手をつなぎながら公演' },
   { id: 'sokonimirai', label: 'そこに未来はある公演' },
   { id: 'yumenopopstar', label: '夢のポップスター公演' },
+  { id: 'mtnisasagu', label: 'M.T.に捧ぐ公演' },
   { id: 'other', labelKey: 'otherPerformance' },
 ];
 
@@ -168,6 +169,45 @@ Object.assign(I18N.id, {
   simTotalTurns: 'Jumlah undian', simWinRate: 'Win rate', whiteBall: 'Bola putih', redBall: 'Bola merah', greenBall: 'Bola hijau', simReset: 'Reset simulator',
   simHistoryTitle: '50 hasil terbaru', simHistoryNote: 'Hasil terbaru muncul paling atas.', simNoHistory: 'Belum ada undian.', simWin: 'Menang', simLose: 'Kalah',
 });
+
+const SIM_COPY = {
+  ja: {
+    simHint: '時計回りにゆっくり回すか、ボタンで自動抽選できます。',
+    simReverse: '逆回転はできません。時計回りに回してください。',
+    simAuto: '自動で{n}回', simSince: '前回当選後の出費', simWonAt: '{cost}で当選', simWinRate: '当選率',
+  },
+  'zh-Hant': {
+    simHint: '順時針慢慢轉動手柄，或按下方按鈕自動抽選。',
+    simReverse: '不能逆轉，請順時針轉動。',
+    simAuto: '自動抽 {n} 次', simSince: '上次中獎後花費', simWonAt: '花費 {cost} 中獎', simWinRate: '中獎率', simWin: '中獎',
+  },
+  'zh-Hans': {
+    simHint: '顺时针慢慢转动手柄，或按下方按钮自动抽选。',
+    simReverse: '不能逆转，请顺时针转动。',
+    simAuto: '自动抽 {n} 次', simSince: '上次中奖后花费', simWonAt: '花费 {cost} 中奖', simWinRate: '中奖率',
+  },
+  en: {
+    simHint: 'Turn slowly clockwise or use a button to draw automatically.',
+    simReverse: 'Clockwise only. Try again.',
+    simAuto: 'Auto ×{n}', simSince: 'Spent since last win', simWonAt: 'Won after {cost}',
+  },
+  ko: {
+    simHint: '시계 방향으로 천천히 돌리거나 버튼으로 자동 추첨하세요.',
+    simReverse: '시계 방향으로만 돌릴 수 있어요.',
+    simAuto: '자동 {n}회', simSince: '지난 당첨 이후 지출', simWonAt: '{cost} 만에 당첨', simWinRate: '당첨률',
+  },
+  th: {
+    simHint: 'หมุนช้า ๆ ตามเข็มนาฬิกา หรือกดปุ่มเพื่อสุ่มอัตโนมัติ',
+    simReverse: 'หมุนตามเข็มนาฬิกาเท่านั้น',
+    simAuto: 'สุ่มอัตโนมัติ {n} ครั้ง', simSince: 'ยอดใช้จ่ายหลังชนะครั้งล่าสุด', simWonAt: 'ชนะหลังใช้ไป {cost}',
+  },
+  id: {
+    simHint: 'Putar perlahan searah jarum jam atau tekan tombol untuk undian otomatis.',
+    simReverse: 'Hanya bisa diputar searah jarum jam.',
+    simAuto: 'Otomatis ×{n}', simSince: 'Biaya sejak menang', simWonAt: 'Menang setelah {cost}',
+  },
+};
+Object.entries(SIM_COPY).forEach(([lang, copy]) => Object.assign(I18N[lang], copy));
 
 const CLOUD_I18N = {
   cloudEyebrow: 'Optional Cloud Save',
@@ -662,12 +702,18 @@ Object.entries(GARAPON_PERFORMANCE_I18N).forEach(([lang, values]) => {
 });
 
 let appState = { lang: 'ja', members: [], records: [], simulator: null, session: null, cloudPublicRecords: [], cloudStatsLoaded: false, lastCloudLoadUserId: '' };
-let simulatorRuntime = { dragging: false, angle: 0, lastAngle: 0, lastTime: 0, accumulatedSlowDelta: 0, smoothedSpeed: 0, lastDropAt: 0, lastFastNoticeAt: 0 };
+const simulatorRuntime = {
+  pointerId: null, angle: 0, lastAngle: 0, lastTime: 0, accumulatedSlowDelta: 0,
+  smoothedSpeed: 0, lastDropAt: -Infinity, lastFastNoticeAt: -Infinity,
+  autoFrame: null, batchSize: 1, notice: '', noticeTimer: null,
+};
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => Array.from(document.querySelectorAll(selector));
 
 const els = {
+  simResult: $('#simResult'), simSpend: $('#simSpend'), simSince: $('#simSince'),
+  autoButtons: $$('#tab-simulator [data-draws]'),
   languageSelect: $('#languageSelect'), accountToggleBtn: $('#accountToggleBtn'), accountPopover: $('#accountPopover'), recordForm: $('#recordForm'), editingId: $('#editingId'), nameInput: $('#nameInput'), dateInput: $('#dateInput'), performanceSelect: $('#performanceSelect'), customPerformanceField: $('#customPerformanceField'), customPerformanceInput: $('#customPerformanceInput'), spinCountInput: $('#spinCountInput'), costOutput: $('#costOutput'), winCountInput: $('#winCountInput'), prizeSelect: $('#prizeSelect'), memberSelect: $('#memberSelect'), publicConsentInput: $('#publicConsentInput'), clearFormBtn: $('#clearFormBtn'), downloadCurrentBtn: $('#downloadCurrentBtn'), previewCanvas: $('#previewCanvas'), recordList: $('#recordList'), exportJsonBtn: $('#exportJsonBtn'), importJsonInput: $('#importJsonInput'), deleteAllBtn: $('#deleteAllBtn'), kpiGrid: $('#kpiGrid'), pieCanvas: $('#pieCanvas'), barCanvas: $('#barCanvas'), radarCanvas: $('#radarCanvas'), winRateCanvas: $('#winRateCanvas'), timelineCanvas: $('#timelineCanvas'), memberHeatmap: $('#memberHeatmap'), memberRanking: $('#memberRanking'), performanceRanking: $('#performanceRanking'), winRateRanking: $('#winRateRanking'), roiRanking: $('#roiRanking'), imageDialog: $('#imageDialog'), dialogImage: $('#dialogImage'), closeDialogBtn: $('#closeDialogBtn'), garaponMachine: $('#garaponMachine'), garaponDrum: $('#garaponDrum'), garaponHandle: $('#garaponHandle'), lastBall: $('#lastBall'), simHint: $('#simHint'), simTotalTurns: $('#simTotalTurns'), simWinRate: $('#simWinRate'), resetSimulatorBtn: $('#resetSimulatorBtn'), simRecordList: $('#simRecordList'), cloudStatus: $('#cloudStatus'), cloudMessage: $('#cloudMessage'), publicSourceNote: $('#publicSourceNote')
 };
 
@@ -1191,7 +1237,13 @@ async function deleteRecord(id) { if (!confirm(t('confirmDelete'))) return; cons
 function deleteAllRecords() { if (!appState.records.length) return; if (!confirm(t('confirmDeleteAll'))) return; appState.records = []; persistRecords(); resetForm(); renderRecords(); renderPublicStats(); }
 function exportJson() { const payload = { app: 'gomensensei-garapon-challenge-log', exportedAt: new Date().toISOString(), records: appState.records }; const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `garapon-records-${new Date().toISOString().slice(0, 10)}.json`; link.click(); URL.revokeObjectURL(url); }
 function importJson(event) { const file = event.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { const parsed = JSON.parse(String(reader.result || '{}')); const incoming = Array.isArray(parsed) ? parsed : parsed.records; if (!Array.isArray(incoming)) throw new Error('Invalid JSON'); const normalized = incoming.map((record) => ({ ...record, id: record.id || generateId(), schemaVersion: 3 })); const existingIds = new Set(appState.records.map((record) => record.id)); normalized.forEach((record) => { if (existingIds.has(record.id)) record.id = generateId(); }); appState.records = [...normalized, ...appState.records]; persistRecords(); renderRecords(); renderPublicStats(); toast(t('imported')); } catch { toast(t('importFailed')); } finally { event.target.value = ''; } }; reader.readAsText(file); }
-function switchTab(name) { $$('.tab-button').forEach((button) => button.classList.toggle('active', button.dataset.tab === name)); $$('.tab-panel').forEach((panel) => panel.classList.toggle('active', panel.id === `tab-${name}`)); if (name === 'public') { renderPublicStats(); refreshCloudPublicStats(); } if (name === 'simulator') renderSimulator(); }
+function switchTab(name) {
+  if (name !== 'simulator') stopSimulatorMotion();
+  $$('.tab-button').forEach(button => button.classList.toggle('active', button.dataset.tab === name));
+  $$('.tab-panel').forEach(panel => panel.classList.toggle('active', panel.id === `tab-${name}`));
+  if (name === 'public') { renderPublicStats(); refreshCloudPublicStats(); }
+  if (name === 'simulator') renderSimulator();
+}
 
 function getPublicRecords() { return appState.cloudStatsLoaded ? appState.cloudPublicRecords : appState.records.filter((record) => record.isPublic); }
 function isUsingCloudPublicStats() { return Boolean(appState.cloudStatsLoaded); }
@@ -1264,11 +1316,32 @@ function renderPublicStats() {
 }
 
 function clearChart(canvas) { if (!canvas) return; const ctx = canvas.getContext('2d'); ctx.clearRect(0, 0, canvas.width, canvas.height); }
-function setupChartCanvas(canvas) { const rect = canvas.getBoundingClientRect(); const cssWidth = rect.width || canvas.width; const cssHeight = cssWidth * (canvas.height / canvas.width); const dpr = window.devicePixelRatio || 1; canvas.width = Math.round(cssWidth * dpr); canvas.height = Math.round(cssHeight * dpr); canvas.style.height = `${cssHeight}px`; const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return { ctx, width: cssWidth, height: cssHeight }; }
+function setupChartCanvas(canvas) { const rect = canvas.getBoundingClientRect(); const cssWidth = rect.width || 420; const cssHeight = Math.max(220, cssWidth * 220 / 420); const dpr = window.devicePixelRatio || 1; canvas.width = Math.round(cssWidth * dpr); canvas.height = Math.round(cssHeight * dpr); canvas.style.height = `${cssHeight}px`; const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return { ctx, width: cssWidth, height: cssHeight }; }
 function drawPieChart(canvas, data) { const { ctx, width, height } = setupChartCanvas(canvas); ctx.clearRect(0, 0, width, height); const filtered = data.filter((item) => item.value > 0); const total = filtered.reduce((sum, item) => sum + item.value, 0); const colors = ['#ff4f9a', '#38bdf8', '#ff9d4d', '#8b5cf6', '#22c55e']; if (!total) return; let start = -Math.PI / 2; const radius = Math.min(width, height) * 0.28; const cx = width * 0.36; const cy = height * 0.5; filtered.forEach((item, index) => { const angle = (item.value / total) * Math.PI * 2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, radius, start, start + angle); ctx.closePath(); ctx.fillStyle = colors[index % colors.length]; ctx.fill(); start += angle; }); ctx.font = '800 13px "Noto Sans JP", sans-serif'; ctx.textBaseline = 'middle'; filtered.slice(0, 5).forEach((item, index) => { const y = 36 + index * 34; ctx.fillStyle = colors[index % colors.length]; roundRect(ctx, width * 0.66, y - 8, 16, 16, 5); ctx.fill(); ctx.fillStyle = '#344054'; ctx.fillText(`${item.label} ${item.value}`, width * 0.66 + 24, y, width * 0.3); }); }
-function drawBarChart(canvas, data) { const { ctx, width, height } = setupChartCanvas(canvas); ctx.clearRect(0, 0, width, height); const filtered = data.filter((item) => item.value > 0).sort((a, b) => b.value - a.value).slice(0, 5); if (!filtered.length) return; const max = Math.max(...filtered.map((item) => item.value), 1); const left = 46; const bottom = height - 48; const chartHeight = height - 90; const barWidth = Math.max(24, (width - left - 24) / filtered.length - 16); ctx.strokeStyle = 'rgba(102,112,133,0.2)'; ctx.lineWidth = 1; for (let i = 0; i <= 4; i += 1) { const y = bottom - (chartHeight / 4) * i; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(width - 16, y); ctx.stroke(); } filtered.forEach((item, index) => { const x = left + index * (barWidth + 16) + 8; const h = Math.max(6, (item.value / max) * chartHeight); const y = bottom - h; const grad = ctx.createLinearGradient(0, y, 0, bottom); grad.addColorStop(0, '#ff4f9a'); grad.addColorStop(1, '#ff9d4d'); roundRect(ctx, x, y, barWidth, h, 10); ctx.fillStyle = grad; ctx.fill(); ctx.fillStyle = '#344054'; ctx.font = '900 13px "Noto Sans JP", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(`${formatDecimal(item.value, item.suffix ? 1 : 0)}${item.suffix || ''}`, x + barWidth / 2, y - 18); ctx.font = '700 10px "Noto Sans JP", sans-serif'; ctx.fillText(shorten(item.label, 8), x + barWidth / 2, bottom + 12, barWidth + 20); }); }
+function drawBarChart(canvas, data) { const { ctx, width, height } = setupChartCanvas(canvas); ctx.clearRect(0, 0, width, height); const filtered = data.filter((item) => item.value > 0).sort((a, b) => b.value - a.value).slice(0, 5); if (!filtered.length) return; const max = Math.max(...filtered.map((item) => item.value), 1); if (width < 380) {
+    filtered.forEach((item, i) => {
+      const y = 12 + i * 40;
+      const value = formatDecimal(item.value, item.suffix ? 1 : 0) + (item.suffix || '');
+      ctx.font = '600 13px sans-serif';
+      ctx.fillStyle = '#344054';
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'right';
+      ctx.fillText(value, width - 8, y);
+      ctx.textAlign = 'left';
+      ctx.fillText(item.label, 8, y, Math.max(1, width - ctx.measureText(value).width - 28));
+      ctx.fillStyle = '#ff4f9a';
+      ctx.fillRect(8, y + 20, (width - 16) * item.value / max, 7);
+    });
+    return;
+  }
+  const left = 46; const bottom = height - 48; const chartHeight = height - 90; const barWidth = Math.max(24, (width - left - 24) / filtered.length - 16); ctx.strokeStyle = 'rgba(102,112,133,0.2)'; ctx.lineWidth = 1; for (let i = 0; i <= 4; i += 1) { const y = bottom - (chartHeight / 4) * i; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(width - 16, y); ctx.stroke(); } filtered.forEach((item, index) => { const x = left + index * (barWidth + 16) + 8; const h = Math.max(6, (item.value / max) * chartHeight); const y = bottom - h; const grad = ctx.createLinearGradient(0, y, 0, bottom); grad.addColorStop(0, '#ff4f9a'); grad.addColorStop(1, '#ff9d4d'); roundRect(ctx, x, y, barWidth, h, 10); ctx.fillStyle = grad; ctx.fill(); ctx.fillStyle = '#344054'; ctx.font = '900 13px "Noto Sans JP", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(`${formatDecimal(item.value, item.suffix ? 1 : 0)}${item.suffix || ''}`, x + barWidth / 2, y - 18); ctx.font = '700 10px "Noto Sans JP", sans-serif'; ctx.fillText(shorten(item.label, 8), x + barWidth / 2, bottom + 12, barWidth + 20); }); }
 function drawRadarChart(canvas, data) { const { ctx, width, height } = setupChartCanvas(canvas); ctx.clearRect(0, 0, width, height); const cx = width / 2; const cy = height / 2 + 8; const radius = Math.min(width, height) * 0.31; const count = data.length; ctx.strokeStyle = 'rgba(102,112,133,0.22)'; for (let layer = 1; layer <= 4; layer += 1) { ctx.beginPath(); for (let i = 0; i < count; i += 1) { const angle = -Math.PI / 2 + (i / count) * Math.PI * 2; const r = radius * (layer / 4); const x = cx + Math.cos(angle) * r; const y = cy + Math.sin(angle) * r; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); } ctx.closePath(); ctx.stroke(); } ctx.beginPath(); data.forEach((item, i) => { const ratio = Math.max(0, Math.min(1, item.value / item.max)); const angle = -Math.PI / 2 + (i / count) * Math.PI * 2; const x = cx + Math.cos(angle) * radius * ratio; const y = cy + Math.sin(angle) * radius * ratio; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }); ctx.closePath(); ctx.fillStyle = 'rgba(255,79,154,0.22)'; ctx.strokeStyle = '#ff4f9a'; ctx.lineWidth = 3; ctx.fill(); ctx.stroke(); ctx.font = '800 11px "Noto Sans JP", sans-serif'; ctx.fillStyle = '#344054'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; data.forEach((item, i) => { const angle = -Math.PI / 2 + (i / count) * Math.PI * 2; const x = cx + Math.cos(angle) * (radius + 32); const y = cy + Math.sin(angle) * (radius + 24); ctx.fillText(shorten(item.label, 7), x, y, 72); }); }
-function drawTimelineChart(canvas, timeline) { const { ctx, width, height } = setupChartCanvas(canvas); ctx.clearRect(0, 0, width, height); const data = timeline.filter((item) => item.date !== 'unknown').slice(-12); if (!data.length) return; const left = 44; const right = width - 18; const top = 28; const bottom = height - 46; const max = Math.max(...data.map((item) => Math.max(item.spins, item.wins)), 1); ctx.strokeStyle = 'rgba(102,112,133,0.22)'; ctx.lineWidth = 1; for (let i = 0; i <= 4; i += 1) { const y = bottom - ((bottom - top) / 4) * i; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke(); } const xAt = (i) => left + ((right - left) / Math.max(data.length - 1, 1)) * i; const yFor = (value) => bottom - ((bottom - top) * value / max); [['spins', '#ff4f9a'], ['wins', '#38bdf8']].forEach(([key, color]) => { ctx.beginPath(); data.forEach((item, i) => { const x = xAt(i); const y = yFor(item[key]); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }); ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke(); data.forEach((item, i) => { ctx.beginPath(); ctx.arc(xAt(i), yFor(item[key]), 4, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); }); }); ctx.fillStyle = '#344054'; ctx.font = '800 10px "Noto Sans JP", sans-serif'; ctx.textAlign = 'center'; data.forEach((item, i) => ctx.fillText(shorten(item.date.slice(5), 5), xAt(i), bottom + 16)); }
+function drawTimelineChart(canvas, timeline) { const { ctx, width, height } = setupChartCanvas(canvas); ctx.clearRect(0, 0, width, height); const data = timeline.filter((item) => item.date !== 'unknown').slice(-12); if (!data.length) return; const left = 44; const right = width - 18; const top = 28; const bottom = height - 46; const max = Math.max(...data.map((item) => Math.max(item.spins, item.wins)), 1); ctx.strokeStyle = 'rgba(102,112,133,0.22)'; ctx.lineWidth = 1; for (let i = 0; i <= 4; i += 1) { const y = bottom - ((bottom - top) / 4) * i; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke(); } const xAt = (i) => left + ((right - left) / Math.max(data.length - 1, 1)) * i; const yFor = (value) => bottom - ((bottom - top) * value / max); [['spins', '#ff4f9a'], ['wins', '#38bdf8']].forEach(([key, color]) => { ctx.beginPath(); data.forEach((item, i) => { const x = xAt(i); const y = yFor(item[key]); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }); ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke(); data.forEach((item, i) => { ctx.beginPath(); ctx.arc(xAt(i), yFor(item[key]), 4, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); }); }); ctx.fillStyle = '#344054'; ctx.font = '800 10px "Noto Sans JP", sans-serif'; ctx.textAlign = 'center'; const intervals = Math.max(1, Math.min(data.length - 1, Math.floor((right - left) / 44)));
+  for (let tick = 0; tick <= intervals; tick++) {
+    const i = Math.round(tick * (data.length - 1) / intervals);
+    ctx.fillText(data[i].date.slice(5), xAt(i), bottom + 16);
+    if (data.length === 1) break;
+  } }
 function shorten(text, length) { const value = String(text || ''); return value.length > length ? `${value.slice(0, length)}…` : value; }
 
 function renderRankings(summary) {
@@ -1287,65 +1360,95 @@ function renderRankings(summary) {
 
 
 function createDefaultSimulatorState() {
-  const defaults = GARAPON_CONFIG.simulatorDefaults;
-  return { stock: { white: defaults.white, red: defaults.red, green: defaults.green }, history: [] };
+  return { total: 0, wins: 0, since: 0, incomplete: false, history: [] };
 }
 function loadSimulatorState() {
+  appState.simulator = createDefaultSimulatorState();
   try {
-    const raw = localStorage.getItem(GARAPON_CONFIG.simulatorStorageKey);
-    const parsed = raw ? JSON.parse(raw) : null;
-    const defaults = createDefaultSimulatorState();
-    appState.simulator = parsed && parsed.stock && Array.isArray(parsed.history) ? {
-      stock: {
-        white: Math.max(0, Number(parsed.stock.white) || 0),
-        red: Math.max(0, Number(parsed.stock.red) || 0),
-        green: Math.max(0, Number(parsed.stock.green) || 0),
-      },
-      history: parsed.history.slice(0, GARAPON_CONFIG.simulatorDefaults.maxHistory),
-    } : defaults;
+    const saved = JSON.parse(localStorage.getItem(GARAPON_CONFIG.simulatorStorageKey));
+    if (!Array.isArray(saved?.history)) return;
+    const history = saved.history.slice(0, GARAPON_CONFIG.simulatorDefaults.maxHistory);
+    if (saved.stock) {
+      // Legacy runs started with 250 white, 30 red and 20 green balls.
+      const { white, red, green } = saved.stock;
+      const total = 300 - white - red - green;
+      const wins = 50 - red - green;
+      const lastWin = history.findIndex(item => item.isWin);
+      const since = lastWin >= 0 ? lastWin : wins ? history.length : total;
+      appState.simulator = { total, wins, since, incomplete: lastWin < 0 && wins > 0, history };
+    } else if ([saved.total, saved.wins, saved.since].every(Number.isSafeInteger)) {
+      appState.simulator = { ...saved, history };
+    }
   } catch {
     appState.simulator = createDefaultSimulatorState();
   }
 }
-function persistSimulatorState() { if (appState.simulator) localStorage.setItem(GARAPON_CONFIG.simulatorStorageKey, JSON.stringify(appState.simulator)); }
-function getSimulatorTotals() {
-  const history = appState.simulator?.history || [];
-  const wins = history.filter((item) => item.isWin).length;
-  return { total: history.length, wins, winRate: history.length ? (wins / history.length) * 100 : 0 };
+function persistSimulatorState() {
+  localStorage.setItem(GARAPON_CONFIG.simulatorStorageKey, JSON.stringify(appState.simulator));
 }
 function getBallLabel(color) {
   if (color === 'red') return t('redBall');
   if (color === 'green') return t('greenBall');
   return t('whiteBall');
 }
+function simulatorCost(turns, incomplete = false) {
+  return (incomplete ? '≥ ' : '') + formatYen(turns * GARAPON_CONFIG.yenPerSpin);
+}
+function simulatorOutcome(item) {
+  if (!item.isWin) return t('simLose');
+  return item.turnsToWin ? t('simWonAt', { cost: simulatorCost(item.turnsToWin, item.incomplete) }) : t('simWin');
+}
 function renderSimulator() {
   if (!els.simRecordList || !appState.simulator) return;
-  const { history } = appState.simulator;
-  const totals = getSimulatorTotals();
-  if (els.simTotalTurns) els.simTotalTurns.textContent = totals.total.toLocaleString();
-  if (els.simWinRate) els.simWinRate.textContent = formatPercent(totals.winRate);
-  if (!history.length) {
-    els.simRecordList.innerHTML = `<div class="record-empty">${t('simNoHistory')}</div>`;
-    return;
+  const { history, total, wins, since, incomplete } = appState.simulator;
+  els.simTotalTurns.textContent = total.toLocaleString();
+  els.simSpend.textContent = simulatorCost(total);
+  els.simSince.textContent = simulatorCost(since, incomplete);
+  els.simWinRate.textContent = formatPercent(total ? wins / total * 100 : 0);
+  els.autoButtons.forEach(button => {
+    const n = Number(button.dataset.draws);
+    button.querySelector('span').textContent = t('simAuto', { n });
+    button.querySelector('small').textContent = simulatorCost(n);
+  });
+  const recent = history.slice(0, simulatorRuntime.batchSize).reverse();
+  const winners = recent.filter(item => item.isWin);
+  const outcome = winners.length ? winners.map(simulatorOutcome).join(' · ') : t('simLose');
+  els.simResult.classList.toggle('is-win', winners.length > 0 && !simulatorRuntime.notice);
+  if (simulatorRuntime.notice || !recent.length) {
+    els.simResult.textContent = t(simulatorRuntime.notice || 'simNoHistory');
+  } else {
+    const balls = document.createElement('span');
+    balls.className = 'sim-balls';
+    for (const item of recent) {
+      const dot = document.createElement('span');
+      dot.className = 'stock-dot ' + item.color;
+      dot.setAttribute('role', 'img');
+      dot.setAttribute('aria-label', getBallLabel(item.color));
+      balls.append(dot);
+    }
+    const label = document.createElement('span');
+    label.textContent = (recent.length === 1 ? getBallLabel(recent[0].color) + ' / ' : '') + outcome;
+    els.simResult.replaceChildren(balls, label);
   }
-  els.simRecordList.innerHTML = history.slice(0, GARAPON_CONFIG.simulatorDefaults.maxHistory).map((item, index) => `
+  els.simRecordList.innerHTML = history.map((item, index) => `
     <div class="sim-record-row">
       <span class="stock-dot ${escapeHtml(item.color)}"></span>
-      <strong>${escapeHtml(getBallLabel(item.color))} / ${item.isWin ? t('simWin') : t('simLose')}</strong>
-      <small>#${history.length - index}</small>
+      <strong>${escapeHtml(getBallLabel(item.color))} / ${escapeHtml(simulatorOutcome(item))}</strong>
+      <small>#${total - index}</small>
     </div>
   `).join('');
 }
 function resetSimulator() {
+  stopSimulatorMotion();
   appState.simulator = createDefaultSimulatorState();
-  simulatorRuntime.angle = 0;
   simulatorRuntime.accumulatedSlowDelta = 0;
-  simulatorRuntime.smoothedSpeed = 0;
+  simulatorRuntime.lastDropAt = -Infinity;
+  simulatorRuntime.lastFastNoticeAt = -Infinity;
+  simulatorRuntime.batchSize = 1;
   updateSimulatorRotation(0);
   persistSimulatorState();
   renderSimulator();
-  if (els.lastBall) { els.lastBall.className = 'last-ball'; }
-  if (els.simHint) els.simHint.textContent = t('simHint');
+  els.lastBall.className = 'last-ball';
 }
 function updateSimulatorRotation(angle) {
   simulatorRuntime.angle = angle;
@@ -1367,100 +1470,167 @@ function angleDelta(a, b) {
   return delta;
 }
 function pickSimulatorBall() {
-  const stock = appState.simulator.stock;
-  const total = stock.white + stock.red + stock.green;
-  if (total <= 0) return null;
-  let point = Math.random() * total;
-  if (point < stock.white) return 'white';
-  point -= stock.white;
-  if (point < stock.red) return 'red';
-  return 'green';
+  const roll = Math.random();
+  const { winChance } = GARAPON_CONFIG.simulatorDefaults;
+  if (roll >= winChance) return 'white';
+  return roll < winChance * 0.6 ? 'red' : 'green';
 }
-function releaseSimulatorBall() {
-  if (!appState.simulator) return;
+function releaseSimulatorBall(batchSize = 1) {
+  const sim = appState.simulator;
   const color = pickSimulatorBall();
-  if (!color) {
-    if (els.simHint) els.simHint.textContent = t('simHintEmpty');
-    return;
+  const record = { color, isWin: color !== 'white', at: new Date().toISOString() };
+  sim.total++;
+  sim.since++;
+  if (record.isWin) {
+    record.turnsToWin = sim.since;
+    record.incomplete = sim.incomplete;
+    sim.wins++;
+    sim.since = 0;
+    sim.incomplete = false;
   }
-  appState.simulator.stock[color] -= 1;
-  const record = { color, isWin: color === 'red' || color === 'green', at: new Date().toISOString() };
-  appState.simulator.history.unshift(record);
-  appState.simulator.history = appState.simulator.history.slice(0, GARAPON_CONFIG.simulatorDefaults.maxHistory);
+  sim.history.unshift(record);
+  sim.history.length = Math.min(sim.history.length, GARAPON_CONFIG.simulatorDefaults.maxHistory);
+  simulatorRuntime.batchSize = batchSize;
   persistSimulatorState();
   renderSimulator();
-  if (els.lastBall) {
-    els.lastBall.className = `last-ball ${color}`;
-    void els.lastBall.offsetWidth;
-    els.lastBall.classList.add('show');
+  els.lastBall.className = `last-ball ${color}`;
+  void els.lastBall.offsetWidth;
+  els.lastBall.classList.add('show');
+}
+
+function clearSimulatorNotice() {
+  clearTimeout(simulatorRuntime.noticeTimer);
+  simulatorRuntime.notice = '';
+  els.garaponMachine.classList.remove('sim-reverse', 'sim-fast-pulse');
+}
+function showSimulatorNotice(key, className) {
+  clearSimulatorNotice();
+  simulatorRuntime.notice = key;
+  els.garaponMachine.classList.add(className);
+  renderSimulator();
+  simulatorRuntime.noticeTimer = setTimeout(() => {
+    clearSimulatorNotice();
+    renderSimulator();
+  }, 1100);
+}
+function setSimulatorBusy(busy) {
+  els.garaponMachine.classList.toggle('is-turning', busy);
+  els.autoButtons.forEach(button => { button.disabled = busy; });
+}
+function stopSimulatorMotion() {
+  const state = simulatorRuntime;
+  if (state.autoFrame !== null) cancelAnimationFrame(state.autoFrame);
+  state.autoFrame = null;
+  if (state.pointerId !== null) handleSimulatorPointerUp({ pointerId: state.pointerId });
+  clearSimulatorNotice();
+  setSimulatorBusy(false);
+}
+function autoDraw(count) {
+  const state = simulatorRuntime;
+  if (state.autoFrame !== null || state.pointerId !== null) return;
+  clearSimulatorNotice();
+  setSimulatorBusy(true);
+  state.accumulatedSlowDelta = 0;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const duration = reduced ? 180 : 650;
+  let start = performance.now();
+  let angle = state.angle;
+  let completed = 0;
+  function frame(now) {
+    const progress = Math.max(0, Math.min(1, (now - start) / duration));
+    if (!reduced) updateSimulatorRotation(angle + Math.PI * 2 * progress);
+    if (progress === 1) {
+      releaseSimulatorBall(++completed);
+      if (completed === count) {
+        state.autoFrame = null;
+        setSimulatorBusy(false);
+        return;
+      }
+      angle = state.angle;
+      start = now;
+    }
+    state.autoFrame = requestAnimationFrame(frame);
   }
-  if (els.simHint) els.simHint.textContent = t('simHintWin', { ball: getBallLabel(color) });
+  state.autoFrame = requestAnimationFrame(frame);
 }
 function maybeDropSimulatorBall(speed, delta) {
+  const state = simulatorRuntime;
   const now = performance.now();
-  const absSpeed = Math.abs(speed);
-  const absDelta = Math.abs(delta);
-  simulatorRuntime.smoothedSpeed = simulatorRuntime.smoothedSpeed * 0.72 + absSpeed * 0.28;
-  const slowLimit = 0.022;
-  const fastLimit = 0.045;
-  if (simulatorRuntime.smoothedSpeed > fastLimit) {
-    simulatorRuntime.accumulatedSlowDelta = 0;
-    if (now - simulatorRuntime.lastFastNoticeAt > 420) {
-      simulatorRuntime.lastFastNoticeAt = now;
-      if (els.simHint) els.simHint.textContent = t('simHintFast');
-      if (els.garaponMachine) {
-        els.garaponMachine.classList.remove('sim-fast-pulse');
-        void els.garaponMachine.offsetWidth;
-        els.garaponMachine.classList.add('sim-fast-pulse');
-      }
+  state.smoothedSpeed = state.smoothedSpeed * 0.72 + speed * 0.28;
+  if (state.smoothedSpeed > 0.045) {
+    state.accumulatedSlowDelta = 0;
+    if (now - state.lastFastNoticeAt > 420) {
+      state.lastFastNoticeAt = now;
+      showSimulatorNotice('simHintFast', 'sim-fast-pulse');
     }
     return;
   }
-  if (simulatorRuntime.smoothedSpeed > slowLimit) {
-    simulatorRuntime.accumulatedSlowDelta = Math.max(0, simulatorRuntime.accumulatedSlowDelta - absDelta * 0.35);
-    return;
-  }
-  simulatorRuntime.accumulatedSlowDelta += absDelta;
-  if (simulatorRuntime.accumulatedSlowDelta >= Math.PI * 1.8 && now - simulatorRuntime.lastDropAt > 850) {
-    simulatorRuntime.accumulatedSlowDelta = 0;
-    simulatorRuntime.lastDropAt = now;
+  if (state.smoothedSpeed > 0.022) return;
+  state.accumulatedSlowDelta += delta;
+  if (state.accumulatedSlowDelta >= Math.PI * 1.8 && now - state.lastDropAt > 850) {
+    state.accumulatedSlowDelta = 0;
+    state.lastDropAt = now;
+    clearSimulatorNotice();
     releaseSimulatorBall();
   }
 }
 function handleSimulatorPointerDown(event) {
-  if (!els.garaponHandle) return;
+  const state = simulatorRuntime;
+  if (event.button !== 0 || state.pointerId !== null || state.autoFrame !== null) return;
   event.preventDefault();
-  simulatorRuntime.dragging = true;
-  simulatorRuntime.lastAngle = pointerAngle(event);
-  simulatorRuntime.lastTime = performance.now();
-  simulatorRuntime.smoothedSpeed = 0;
-  els.garaponHandle.setPointerCapture?.(event.pointerId);
+  clearSimulatorNotice();
+  renderSimulator();
+  state.pointerId = event.pointerId;
+  state.lastAngle = pointerAngle(event);
+  state.lastTime = performance.now();
+  state.smoothedSpeed = 0;
+  els.garaponHandle.setPointerCapture(event.pointerId);
+  setSimulatorBusy(true);
 }
 function handleSimulatorPointerMove(event) {
-  if (!simulatorRuntime.dragging) return;
+  const state = simulatorRuntime;
+  if (state.pointerId !== event.pointerId) return;
   event.preventDefault();
   const now = performance.now();
   const currentAngle = pointerAngle(event);
-  const delta = angleDelta(currentAngle, simulatorRuntime.lastAngle);
-  const dt = Math.max(16, now - simulatorRuntime.lastTime);
-  const speed = delta / dt;
-  updateSimulatorRotation(simulatorRuntime.angle + delta);
-  maybeDropSimulatorBall(speed, delta);
-  simulatorRuntime.lastAngle = currentAngle;
-  simulatorRuntime.lastTime = now;
+  const delta = angleDelta(currentAngle, state.lastAngle);
+  // Ignore small backwards jitter without moving the reference angle.
+  if (delta < -0.07) {
+    handleSimulatorPointerUp(event);
+    showSimulatorNotice('simReverse', 'sim-reverse');
+    return;
+  }
+  if (delta <= 0) return;
+  const dt = Math.max(16, now - state.lastTime);
+  updateSimulatorRotation(state.angle + delta);
+  maybeDropSimulatorBall(delta / dt, delta);
+  state.lastAngle = currentAngle;
+  state.lastTime = now;
 }
 function handleSimulatorPointerUp(event) {
-  if (!simulatorRuntime.dragging) return;
-  simulatorRuntime.dragging = false;
-  els.garaponHandle?.releasePointerCapture?.(event.pointerId);
+  if (simulatorRuntime.pointerId !== event.pointerId) return;
+  simulatorRuntime.pointerId = null;
+  if (els.garaponHandle.hasPointerCapture(event.pointerId)) {
+    els.garaponHandle.releasePointerCapture(event.pointerId);
+  }
+  setSimulatorBusy(false);
 }
 function bindSimulatorEvents() {
-  if (!els.garaponHandle) return;
   els.garaponHandle.addEventListener('pointerdown', handleSimulatorPointerDown);
-  window.addEventListener('pointermove', handleSimulatorPointerMove, { passive: false });
-  window.addEventListener('pointerup', handleSimulatorPointerUp);
-  window.addEventListener('pointercancel', handleSimulatorPointerUp);
-  els.resetSimulatorBtn?.addEventListener('click', resetSimulator);
+  els.garaponHandle.addEventListener('pointermove', handleSimulatorPointerMove, { passive: false });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type =>
+    els.garaponHandle.addEventListener(type, handleSimulatorPointerUp));
+  els.garaponHandle.addEventListener('click', event => {
+    if (event.detail === 0) autoDraw(1);
+  });
+  els.autoButtons.forEach(button => button.addEventListener('click', () => autoDraw(Number(button.dataset.draws))));
+  els.resetSimulatorBtn.addEventListener('click', resetSimulator);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopSimulatorMotion();
+      renderSimulator();
+    }
+  });
 }
 
 function renderCloudPanel() {
